@@ -39,7 +39,7 @@ main{max-width:720px;margin:auto;padding:16px}.hero{background:linear-gradient(1
 </main>
 <nav class="tabs"><button class="tab active" data-view="home" onclick="showView('home')"><i>⌂</i>Today</button><button class="tab" data-view="workout" onclick="openToday()"><i>＋</i>Train</button><button class="tab" data-view="history" onclick="showView('history')"><i>↗</i>History</button><button class="tab" data-view="body" onclick="showView('body')"><i>◉</i>Body</button></nav>
 <script>
-const API=window.WORKER_URL;
+const API=typeof WORKER_URL!=='undefined'?WORKER_URL:'';
 const DAYS=[
  {day:"Saturday",short:"SAT",name:"Push A",focus:"Chest emphasis",kind:"push",ex:[["Barbell Bench Press",3,"6-8",120],["Incline Dumbbell Press",3,"8-10",90],["Cable Chest Fly",2,"12-15",60],["Seated Machine Shoulder Press",2,"8-12",90],["Dumbbell Lateral Raise",3,"12-20",45],["Overhead Cable Triceps Extension",2,"10-15",60],["Cable Triceps Pressdown",2,"10-15",60]]},
  {day:"Sunday",short:"SUN",name:"Rest",focus:"Recovery and mobility",kind:"rest",ex:[]},
