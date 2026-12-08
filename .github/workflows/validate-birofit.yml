@@ -58,6 +58,6 @@ jobs:
             throw new Error('Today-to-workout mapping does not match Saturday-first schedule');
           console.log('Confirmed weekly split, Sunday rest day, and date mapping verified.');
           NODE
-      - name: Check required BiroFit routes and PWA files
+      - name: Verify isolated device-only preview and PWA files
         run: |
-          node -e "const fs=require('fs');const h=fs.readFileSync('personal-gym.html','utf8');const w=fs.readFileSync('worker.js','utf8');for(const s of ['/client/login','/client/log-workout','/client/workout-history','/client/save-measurement'])if(!h.includes(s)&&s!=='/client/log-workout')throw Error('Missing app route '+s);for(const s of [\"'/client/workout-history'\",\"'/client/save-measurement'\"])if(!w.includes(s))throw Error('Missing Worker route '+s);for(const p of ['iron-12-manifest.json','iron-12-sw.js'])if(!fs.existsSync(p))throw Error('Missing PWA file '+p);"
+          node -e "const fs=require('fs');const h=fs.readFileSync('personal-gym.html','utf8');for(const s of ['fetch(','WORKER_URL','ironclad-online.tedscholl.workers.dev','client/login','client/log-workout','ironclad_client_session'])if(h.includes(s))throw Error('Remote integration reference remains: '+s);for(const p of ['iron-12-manifest.json','iron-12-sw.js'])if(!fs.existsSync(p))throw Error('Missing PWA file '+p);const sw=fs.readFileSync('iron-12-sw.js','utf8');if(sw.includes('config.js'))throw Error('Shared production config remains in preview cache');"
