@@ -510,8 +510,12 @@ export default {
         const routineLabel = b.routine_label || 'Workout';
         await env.DB.prepare('INSERT INTO workout_logs (client_id,log_date,routine_label,bundle_id,exercises_json) VALUES (?,?,?,?,?)')
           .bind(claims.id, logDate, routineLabel, b.bundle_id || null, JSON.stringify(b.exercises || [])).run();
-        const client = await env.DB.prepare('SELECT * FROM clients WHERE id=?').bind(claims.id).first();
-        ctx.waitUntil(generateAICoachMessage(env, client, { log_date: logDate, routine_label: routineLabel }));
+        // BiroFit is a self-directed personal training log. Do not trigger
+        // Ironclad's subscription-coaching AI message workflow for these entries.
+        if (b.bundle_id !== 'iron12_personal') {
+          const client = await env.DB.prepare('SELECT * FROM clients WHERE id=?').bind(claims.id).first();
+          ctx.waitUntil(generateAICoachMessage(env, client, { log_date: logDate, routine_label: routineLabel }));
+        }
         return ok({ logged: true }, cors);
       }
 
