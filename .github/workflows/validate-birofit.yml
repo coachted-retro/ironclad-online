@@ -54,7 +54,7 @@ jobs:
           if (days[1].kind !== 'rest' || days[1].ex.length !== 0)
             throw new Error('Sunday must remain a full rest day');
           const mapping = app.match(/function todayIndex\(\)\{return ([^}]+)\}/);
-          if (!mapping || mapping[1] !== '[1,2,3,4,5,6,0]')
+          if (!mapping || mapping[1] !== '[1,2,3,4,5,6,0][new Date().getDay()]')
             throw new Error('Today-to-workout mapping does not match Saturday-first schedule');
           console.log('Confirmed weekly split, Sunday rest day, and date mapping verified.');
           NODE
