@@ -8,6 +8,14 @@ on:
       - 'iron-12-manifest.json'
       - 'iron-12-sw.js'
       - '.github/workflows/validate-birofit.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'personal-gym.html'
+      - 'worker.js'
+      - 'iron-12-manifest.json'
+      - 'iron-12-sw.js'
+      - '.github/workflows/validate-birofit.yml'
   workflow_dispatch:
 
 jobs:
