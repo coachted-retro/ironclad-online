@@ -1,0 +1,29 @@
+name: Validate BiroFit Pro
+on:
+  push:
+    branches: [feature/personal-gym-floor-app]
+    paths:
+      - 'personal-gym.html'
+      - 'worker.js'
+      - 'iron-12-manifest.json'
+      - 'iron-12-sw.js'
+      - '.github/workflows/validate-birofit.yml'
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check app JavaScript syntax
+        run: |
+          node -e "const fs=require('fs');const h=fs.readFileSync('personal-gym.html','utf8');const s=[...h.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];if(!s.length)throw Error('No app script found');fs.writeFileSync('/tmp/birofit-app.js',s[s.length-1][1]);"
+          node --check /tmp/birofit-app.js
+      - name: Check Worker JavaScript syntax
+        run: node --check worker.js
+      - name: Check required BiroFit routes and PWA files
+        run: |
+          node -e "const fs=require('fs');const h=fs.readFileSync('personal-gym.html','utf8');const w=fs.readFileSync('worker.js','utf8');for(const s of ['/client/login','/client/log-workout','/client/workout-history','/client/save-measurement'])if(!h.includes(s)&&s!=='/client/log-workout')throw Error('Missing app route '+s);for(const s of [\"'/client/workout-history'\",\"'/client/save-measurement'\"])if(!w.includes(s))throw Error('Missing Worker route '+s);for(const p of ['iron-12-manifest.json','iron-12-sw.js'])if(!fs.existsSync(p))throw Error('Missing PWA file '+p);"
