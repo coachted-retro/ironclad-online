@@ -510,9 +510,83 @@ export default {
         const routineLabel = b.routine_label || 'Workout';
         await env.DB.prepare('INSERT INTO workout_logs (client_id,log_date,routine_label,bundle_id,exercises_json) VALUES (?,?,?,?,?)')
           .bind(claims.id, logDate, routineLabel, b.bundle_id || null, JSON.stringify(b.exercises || [])).run();
-        const client = await env.DB.prepare('SELECT * FROM clients WHERE id=?').bind(claims.id).first();
-        ctx.waitUntil(generateAICoachMessage(env, client, { log_date: logDate, routine_label: routineLabel }));
+        // BiroFit is a self-directed personal training log. Do not trigger
+        // Ironclad's subscription-coaching AI message workflow for these entries.
+        if (b.bundle_id !== 'iron12_personal') {
+          const client = await env.DB.prepare('SELECT * FROM clients WHERE id=?').bind(claims.id).first();
+          ctx.waitUntil(generateAICoachMessage(env, client, { log_date: logDate, routine_label: routineLabel }));
+        }
         return ok({ logged: true }, cors);
+      }
+
+      // ── BIROFIT PERSONAL TRAINING DATA ─────────────────────────
+      // Workout logs remain in Ironclad's established workout_logs table.
+      // Body measurements use their own table to avoid appearing as workouts
+      // in Ironclad's existing client and coaching dashboards.
+      if (url.pathname === '/client/workout-history' && request.method === 'GET') {
+        if (!env.DB) return bad('No DB', cors);
+        const claims = await verifyToken(url.searchParams.get('token'), SECRET);
+        if (!claims || claims.role !== 'client') return bad('Unauthorized', cors);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS birofit_measurements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_id INTEGER NOT NULL,
+            measurement_date TEXT NOT NULL,
+            weight_lbs REAL,
+            chest REAL,
+            waist REAL,
+            arms REAL,
+            thighs REAL,
+            notes TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        const [rows, measurements] = await Promise.all([
+          env.DB.prepare(
+            'SELECT id,log_date,routine_label,bundle_id,exercises_json FROM workout_logs WHERE client_id=? ORDER BY log_date DESC,id DESC LIMIT 250'
+          ).bind(claims.id).all(),
+          env.DB.prepare(
+            'SELECT measurement_date AS date,weight_lbs,chest,waist,arms,thighs,notes FROM birofit_measurements WHERE client_id=? ORDER BY measurement_date DESC,id DESC LIMIT 250'
+          ).bind(claims.id).all()
+        ]);
+        return ok({ workouts: rows.results || [], measurements: measurements.results || [] }, cors);
+      }
+
+      if (url.pathname === '/client/save-measurement' && request.method === 'POST') {
+        if (!env.DB) return bad('No DB', cors);
+        const b = await request.json().catch(() => ({}));
+        const claims = await verifyToken(b.token, SECRET);
+        if (!claims || claims.role !== 'client') return bad('Unauthorized', cors);
+        const item = {
+          date: (b.date || new Date().toISOString().slice(0, 10)).slice(0, 10),
+          weight_lbs: Number(b.weight_lbs) || null,
+          chest: Number(b.chest) || null,
+          waist: Number(b.waist) || null,
+          arms: Number(b.arms) || null,
+          thighs: Number(b.thighs) || null,
+          notes: String(b.notes || '').slice(0, 300)
+        };
+        if (![item.weight_lbs,item.chest,item.waist,item.arms,item.thighs].some(v => v !== null)) {
+          return bad('At least one measurement is required', cors);
+        }
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS birofit_measurements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_id INTEGER NOT NULL,
+            measurement_date TEXT NOT NULL,
+            weight_lbs REAL,
+            chest REAL,
+            waist REAL,
+            arms REAL,
+            thighs REAL,
+            notes TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        await env.DB.prepare(
+          'INSERT INTO birofit_measurements (client_id,measurement_date,weight_lbs,chest,waist,arms,thighs,notes) VALUES (?,?,?,?,?,?,?,?)'
+        ).bind(claims.id, item.date, item.weight_lbs, item.chest, item.waist, item.arms, item.thighs, item.notes).run();
+        return ok({ saved: true }, cors);
       }
 
       // ── WEEKLY CHECK-IN (Remote Coaching accountability cadence) ──
