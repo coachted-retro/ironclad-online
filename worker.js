@@ -515,23 +515,37 @@ export default {
         return ok({ logged: true }, cors);
       }
 
-      // ── IRON 12 PERSONAL TRAINING DATA ─────────────────────────
-      // Uses the existing authenticated client identity and workout_logs table.
-      // Measurement records are namespaced with __measurement__ so no schema
-      // migration or changes to existing subscriber records are required.
+      // ── BIROFIT PERSONAL TRAINING DATA ─────────────────────────
+      // Workout logs remain in Ironclad's established workout_logs table.
+      // Body measurements use their own table to avoid appearing as workouts
+      // in Ironclad's existing client and coaching dashboards.
       if (url.pathname === '/client/workout-history' && request.method === 'GET') {
         if (!env.DB) return bad('No DB', cors);
         const claims = await verifyToken(url.searchParams.get('token'), SECRET);
         if (!claims || claims.role !== 'client') return bad('Unauthorized', cors);
-        const rows = await env.DB.prepare(
-          'SELECT id,log_date,routine_label,bundle_id,exercises_json FROM workout_logs WHERE client_id=? ORDER BY log_date DESC,id DESC LIMIT 250'
-        ).bind(claims.id).all();
-        const all = rows.results || [];
-        const workouts = all.filter(r => r.routine_label !== '__measurement__');
-        const measurements = all.filter(r => r.routine_label === '__measurement__').map(r => {
-          try { return JSON.parse(r.exercises_json || '[]')[0] || {}; } catch (e) { return {}; }
-        });
-        return ok({ workouts, measurements }, cors);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS birofit_measurements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_id INTEGER NOT NULL,
+            measurement_date TEXT NOT NULL,
+            weight_lbs REAL,
+            chest REAL,
+            waist REAL,
+            arms REAL,
+            thighs REAL,
+            notes TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        const [rows, measurements] = await Promise.all([
+          env.DB.prepare(
+            'SELECT id,log_date,routine_label,bundle_id,exercises_json FROM workout_logs WHERE client_id=? ORDER BY log_date DESC,id DESC LIMIT 250'
+          ).bind(claims.id).all(),
+          env.DB.prepare(
+            'SELECT measurement_date AS date,weight_lbs,chest,waist,arms,thighs,notes FROM birofit_measurements WHERE client_id=? ORDER BY measurement_date DESC,id DESC LIMIT 250'
+          ).bind(claims.id).all()
+        ]);
+        return ok({ workouts: rows.results || [], measurements: measurements.results || [] }, cors);
       }
 
       if (url.pathname === '/client/save-measurement' && request.method === 'POST') {
@@ -551,9 +565,23 @@ export default {
         if (![item.weight_lbs,item.chest,item.waist,item.arms,item.thighs].some(v => v !== null)) {
           return bad('At least one measurement is required', cors);
         }
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS birofit_measurements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_id INTEGER NOT NULL,
+            measurement_date TEXT NOT NULL,
+            weight_lbs REAL,
+            chest REAL,
+            waist REAL,
+            arms REAL,
+            thighs REAL,
+            notes TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
         await env.DB.prepare(
-          'INSERT INTO workout_logs (client_id,log_date,routine_label,bundle_id,exercises_json) VALUES (?,?,?,?,?)'
-        ).bind(claims.id, item.date, '__measurement__', 'iron12_personal', JSON.stringify([item])).run();
+          'INSERT INTO birofit_measurements (client_id,measurement_date,weight_lbs,chest,waist,arms,thighs,notes) VALUES (?,?,?,?,?,?,?,?)'
+        ).bind(claims.id, item.date, item.weight_lbs, item.chest, item.waist, item.arms, item.thighs, item.notes).run();
         return ok({ saved: true }, cors);
       }
 
