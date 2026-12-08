@@ -515,6 +515,48 @@ export default {
         return ok({ logged: true }, cors);
       }
 
+      // ── IRON 12 PERSONAL TRAINING DATA ─────────────────────────
+      // Uses the existing authenticated client identity and workout_logs table.
+      // Measurement records are namespaced with __measurement__ so no schema
+      // migration or changes to existing subscriber records are required.
+      if (url.pathname === '/client/workout-history' && request.method === 'GET') {
+        if (!env.DB) return bad('No DB', cors);
+        const claims = await verifyToken(url.searchParams.get('token'), SECRET);
+        if (!claims || claims.role !== 'client') return bad('Unauthorized', cors);
+        const rows = await env.DB.prepare(
+          'SELECT id,log_date,routine_label,bundle_id,exercises_json FROM workout_logs WHERE client_id=? ORDER BY log_date DESC,id DESC LIMIT 250'
+        ).bind(claims.id).all();
+        const all = rows.results || [];
+        const workouts = all.filter(r => r.routine_label !== '__measurement__');
+        const measurements = all.filter(r => r.routine_label === '__measurement__').map(r => {
+          try { return JSON.parse(r.exercises_json || '[]')[0] || {}; } catch (e) { return {}; }
+        });
+        return ok({ workouts, measurements }, cors);
+      }
+
+      if (url.pathname === '/client/save-measurement' && request.method === 'POST') {
+        if (!env.DB) return bad('No DB', cors);
+        const b = await request.json().catch(() => ({}));
+        const claims = await verifyToken(b.token, SECRET);
+        if (!claims || claims.role !== 'client') return bad('Unauthorized', cors);
+        const item = {
+          date: (b.date || new Date().toISOString().slice(0, 10)).slice(0, 10),
+          weight_lbs: Number(b.weight_lbs) || null,
+          chest: Number(b.chest) || null,
+          waist: Number(b.waist) || null,
+          arms: Number(b.arms) || null,
+          thighs: Number(b.thighs) || null,
+          notes: String(b.notes || '').slice(0, 300)
+        };
+        if (![item.weight_lbs,item.chest,item.waist,item.arms,item.thighs].some(v => v !== null)) {
+          return bad('At least one measurement is required', cors);
+        }
+        await env.DB.prepare(
+          'INSERT INTO workout_logs (client_id,log_date,routine_label,bundle_id,exercises_json) VALUES (?,?,?,?,?)'
+        ).bind(claims.id, item.date, '__measurement__', 'iron12_personal', JSON.stringify([item])).run();
+        return ok({ saved: true }, cors);
+      }
+
       // ── WEEKLY CHECK-IN (Remote Coaching accountability cadence) ──
       // Async, client-submitted -- the weekly half of the check-in
       // structure. The monthly half is a live call booked through Ted's
