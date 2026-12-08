@@ -51,7 +51,7 @@ const DAYS=[
 ];
 let session=null, activeDay=0, sets={}, history=[], measurements=[], startAt=0, elapsedTimer=null, timerLeft=90, timerInterval=null;
 const $=id=>document.getElementById(id);
-function isoToday(){return new Date().toISOString().slice(0,10)}
+function isoToday(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function todayIndex(){return (new Date().getDay()+1)%7}
 function programWeek(){const start=localStorage.getItem("iron12_start");if(!start)return 1;return Math.max(1,Math.min(12,Math.floor((Date.now()-new Date(start+"T12:00:00").getTime())/604800000)+1))}
 function showView(v){["home","workout","history","body","login"].forEach(x=>$("view-"+x).classList.toggle("hidden",x!==v));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.view===v));if(v==="history")loadHistory();if(v==="body")loadMeasurements();if(v==="login"){}}
